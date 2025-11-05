@@ -1,0 +1,425 @@
+---
+title: "Getting Started with rwdtools"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Getting Started with rwdtools}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 10,
+  fig.height = 8,
+  warning = FALSE,
+  message = FALSE
+)
+```
+
+# Introduction
+
+`rwdtools` is designed to streamline common analytical workflows in real-world evidence (RWE) health research. This vignette will walk you through the basic functionality of the package using a complete analysis workflow.
+
+## Installation
+```{r eval=FALSE}
+# Install from GitHub
+# devtools::install_github("yourusername/rwdtools")
+
+# Load the package
+library(rwdtools)
+```
+```{r echo=FALSE}
+# For vignette building
+library(rwdtools)
+```
+
+# Complete Workflow Example
+
+We'll demonstrate a typical analysis workflow:
+
+1. Generate synthetic patient data
+2. Create descriptive statistics tables
+3. Fit regression models
+4. Generate publication-ready outputs
+
+## Step 1: Generate Synthetic Data
+
+Let's create a dataset of 500 synthetic patients with realistic clinical characteristics:
+```{r}
+# Generate synthetic patient data
+patients <- generate_synthetic_patients(
+  n = 500,
+  seed = 12345
+)
+
+# View the first few rows
+head(patients)
+
+# Check the structure
+str(patients)
+```
+
+The dataset includes:
+
+- **Demographic variables**: race, ethnicity, sex, age
+- **Clinical variables**: BMI, eGFR, HbA1c
+- **Exposure**: CGM (continuous glucose monitoring) use
+- **Outcomes**: myocardial infarction, stroke, cardiovascular death, heart failure
+
+### Missing Data Patterns
+
+The synthetic data includes realistic missing data patterns:
+```{r}
+# Check missing data
+missing_summary <- data.frame(
+  Variable = names(patients),
+  N_Missing = sapply(patients, function(x) sum(is.na(x))),
+  Percent_Missing = sapply(patients, function(x) round(sum(is.na(x))/nrow(patients)*100, 1))
+)
+
+missing_summary[missing_summary$N_Missing > 0, ]
+```
+
+## Step 2: Descriptive Statistics
+
+### Overall Summary Table (Table 1)
+
+Create a comprehensive descriptive statistics table:
+```{r}
+# Create output directory
+if (!dir.exists("./outputs")) dir.create("./outputs")
+
+# Save data for table functions
+write.csv(patients, "./outputs/patients_temp.csv", row.names = FALSE)
+
+# Define variable types
+binary_vars <- c("cgm", "mi", "stroke", "cv_death", "heart_failure")
+categorical_vars <- c("race", "ethnicity", "sex")
+numeric_vars <- c("age", "bmi", "egfr", "hba1c")
+
+# Create overall summary table
+summary_table <- create_summary_table(
+  data_path = "./outputs/patients_temp.csv",
+  binary_vars = binary_vars,
+  categorical_vars = categorical_vars,
+  numeric_vars = numeric_vars,
+  output_path = "./outputs/table1.csv"
+)
+
+# Display the table
+print(summary_table)
+```
+
+The table includes:
+
+- **Categorical variables**: Count and percentage for each category
+- **Numeric variables**: 
+  - Non-missing N (%)
+  - Mean (Standard Deviation)
+  - Median (Interquartile Range)
+- **Binary variables**: Count and percentage for positive cases only
+
+### Stratified Analysis
+
+Compare characteristics between CGM users and non-users:
+```{r}
+stratified_table <- create_stratified_summary_table(
+  data_path = "./outputs/patients_temp.csv",
+  stratify_by = "cgm",
+  binary_vars = c("mi", "stroke", "cv_death", "heart_failure"),
+  categorical_vars = categorical_vars,
+  numeric_vars = numeric_vars,
+  output_path = "./outputs/stratified_table1.csv"
+)
+
+# Display first 15 rows
+print(stratified_table[1:15, ])
+```
+
+The stratified table includes:
+
+- Separate columns for each stratum (CGM = 0 and CGM = 1)
+- Chi-square p-values testing differences between groups
+- Same descriptive statistics as the overall table
+
+## Step 3: Regression Analysis
+
+Now let's examine the association between CGM use and myocardial infarction using logistic regression.
+
+### Fit Multiple Models
+
+We'll fit three models with increasing levels of adjustment:
+```{r}
+# Model 1: Unadjusted
+model_unadjusted <- glm(mi ~ cgm, 
+                        data = patients, 
+                        family = binomial())
+
+# Model 2: Adjusted for demographics
+model_demographics <- glm(mi ~ cgm + age + sex + race, 
+                         data = patients, 
+                         family = binomial())
+
+# Model 3: Fully adjusted
+model_full <- glm(mi ~ cgm + age + sex + race + bmi + egfr + hba1c, 
+                 data = patients, 
+                 family = binomial())
+
+# View summary of full model
+summary(model_full)
+```
+
+### Create Regression Table
+
+Format the results into a publication-ready table:
+```{r}
+regression_table <- format_regression_table(
+  model_list = list(model_unadjusted, model_demographics, model_full),
+  model_names = c("Unadjusted", "Demographics Adjusted", "Fully Adjusted"),
+  outcome_name = "Myocardial Infarction",
+  estimate_type = "OR",
+  exponentiate = TRUE,
+  output_path = "./outputs/regression_table.csv"
+)
+
+# Display the table
+print(regression_table)
+```
+
+The regression table shows:
+
+- Odds ratios with 95% confidence intervals
+- P-values for each coefficient
+- Model diagnostics (N, AIC)
+- Comparison across adjustment levels
+
+### Interpret Results
+
+From the fully adjusted model, we can see:
+
+- **CGM use**: Association with MI (check the OR and confidence interval)
+- **Age**: Effect per year increase
+- **Sex**: Male vs. Female comparison
+- **Race**: Compared to White (reference category)
+- **Clinical factors**: BMI, eGFR, HbA1c effects
+
+## Step 4: Forest Plots
+
+Visualize the regression results with forest plots.
+
+### Single Model Forest Plot
+```{r fig.width=10, fig.height=6}
+# Define custom labels for cleaner display
+custom_labels <- list(
+  "cgm" = "CGM Use",
+  "age" = "Age (years)",
+  "sexMale" = "Male vs Female",
+  "raceBlack" = "Black vs White",
+  "raceAsian" = "Asian vs White",
+  "raceNative American" = "Native American vs White",
+  "raceOther" = "Other vs White",
+  "bmi" = "BMI (kg/m²)",
+  "egfr" = "eGFR (mL/min/1.73m²)",
+  "hba1c" = "HbA1c (%)"
+)
+
+# Extract forest plot data from the fully adjusted model
+forest_data <- extract_forest_data(
+  model = model_full,
+  exclude_intercept = TRUE,
+  exponentiate = TRUE,
+  variable_labels = custom_labels
+)
+
+# Create forest plot
+forest_plot <- create_forest_plot(
+  data = forest_data,
+  estimate_type = "OR",
+  title = "Fully Adjusted Model: Association with Myocardial Infarction",
+  output_path = "./outputs/forest_plot_single.png",
+  width = 10,
+  height = 6
+)
+```
+
+### Model Comparison Forest Plot
+
+Compare results across different adjustment levels:
+```{r fig.width=10, fig.height=8}
+# Extract data from multiple models
+forest_data_multiple <- extract_forest_data_multiple(
+  model_list = list(model_demographics, model_full),
+  model_names = c("Demographics Adjusted", "Fully Adjusted"),
+  exclude_intercept = TRUE,
+  exponentiate = TRUE,
+  variable_labels = custom_labels
+)
+
+# Create comparison forest plot
+comparison_plot <- create_forest_plot(
+  data = forest_data_multiple,
+  estimate_type = "OR",
+  title = "Model Comparison: Association with Myocardial Infarction",
+  output_path = "./outputs/forest_plot_comparison.png",
+  color_by_model = TRUE,
+  width = 10,
+  height = 8
+)
+```
+
+The comparison plot shows:
+
+- Different colors for each model
+- How estimates change with additional adjustment
+- Confidence intervals for uncertainty assessment
+
+## Step 5: Export Results
+
+All outputs are saved to the `./outputs/` directory:
+```{r}
+# List all output files
+list.files("./outputs", pattern = "\\.(csv|png)$")
+```
+
+You now have:
+
+- **table1.csv**: Overall descriptive statistics
+- **stratified_table1.csv**: Stratified descriptive statistics with p-values
+- **regression_table.csv**: Formatted regression results
+- **forest_plot_single.png**: Forest plot of fully adjusted model
+- **forest_plot_comparison.png**: Forest plot comparing models
+
+# Advanced Usage
+
+## Custom Missing Data Patterns
+
+You can modify the `generate_synthetic_patients()` function to create custom missing data patterns by adjusting the missingness parameters in the source code.
+
+## Different Model Types
+
+The package supports multiple model types:
+
+### Cox Proportional Hazards Models
+```{r eval=FALSE}
+library(survival)
+
+# Create survival object
+patients$time <- runif(nrow(patients), 0.1, 5)  # Follow-up time
+patients$event <- patients$mi  # Event indicator
+
+# Fit Cox model
+cox_model <- coxph(Surv(time, event) ~ cgm + age + sex + race, 
+                   data = patients)
+
+# Format results
+cox_table <- format_regression_table(
+  model_list = cox_model,
+  outcome_name = "Time to MI",
+  estimate_type = "HR",
+  output_path = "./outputs/cox_table.csv"
+)
+
+# Create forest plot
+cox_forest <- extract_forest_data(cox_model)
+create_forest_plot(
+  data = cox_forest,
+  estimate_type = "HR",
+  title = "Hazard Ratios for MI",
+  output_path = "./outputs/cox_forest.png"
+)
+```
+
+### Linear Regression
+```{r eval=FALSE}
+# Fit linear model for continuous outcome
+lm_model <- lm(egfr ~ cgm + age + sex + bmi, data = patients)
+
+# Format results (don't exponentiate for linear models)
+lm_table <- format_regression_table(
+  model_list = lm_model,
+  outcome_name = "eGFR",
+  estimate_type = "Beta",
+  exponentiate = FALSE,
+  output_path = "./outputs/lm_table.csv"
+)
+```
+
+## Customizing Plots
+
+Adjust forest plot appearance:
+```{r eval=FALSE}
+create_forest_plot(
+  data = forest_data,
+  estimate_type = "OR",
+  title = "Custom Forest Plot",
+  width = 12,              # Wider plot
+  height = 10,             # Taller plot
+  reference_line = 1,      # Null hypothesis line
+  show_stats = TRUE,       # Show OR and CI on plot
+  output_path = "./outputs/custom_forest.png"
+)
+```
+
+# Tips and Best Practices
+
+## 1. Directory Organization
+
+Organize your project with clear directories:
+```
+my_project/
+├── inputs/          # Raw data
+├── outputs/         # Results (tables, plots)
+├── scripts/         # Analysis scripts
+└── reports/         # Final reports
+```
+
+## 2. Reproducibility
+
+Always set a seed for synthetic data generation:
+```{r eval=FALSE}
+patients <- generate_synthetic_patients(n = 500, seed = 12345)
+```
+
+## 3. Variable Labels
+
+Define variable labels once and reuse them:
+```{r eval=FALSE}
+labels <- list(
+  "cgm" = "CGM Use",
+  "age" = "Age (years)",
+  "bmi" = "BMI (kg/m²)"
+)
+
+# Use in multiple places
+forest_data <- extract_forest_data(model, variable_labels = labels)
+```
+
+## 4. Model Comparison
+
+When comparing models, ensure they use the same dataset:
+```{r eval=FALSE}
+# Remove rows with missing data for fair comparison
+complete_data <- patients[complete.cases(patients[, c("mi", "cgm", "age", "sex", 
+                                                       "race", "bmi", "egfr", "hba1c")]), ]
+
+model1 <- glm(mi ~ cgm, data = complete_data, family = binomial())
+model2 <- glm(mi ~ cgm + age + sex, data = complete_data, family = binomial())
+```
+
+# Next Steps
+
+- Explore the function documentation with `?function_name`
+- Check out the advanced usage vignette for more complex analyses
+- Visit the package website for additional examples and tutorials
+
+# Cleanup
+```{r include=FALSE}
+# Clean up temporary files
+unlink("./outputs", recursive = TRUE)
+```
+
+# Session Info
+```{r}
+sessionInfo()
+```
