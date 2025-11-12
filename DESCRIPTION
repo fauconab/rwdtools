@@ -1,0 +1,22 @@
+Package: rwdtools
+Type: Package
+Title: Tools for Real-World Data Health Research
+Version: 0.1.0
+Authors@R: person("Annika", "Faucon", email = anni.faucon@gmail.com",
+                  role = c("aut", "cre"))
+Description: A comprehensive toolkit for real-world evidence (RWE) health research.
+    Provides functions for generating synthetic patient data, creating descriptive
+    summary tables (overall and stratified), formatting regression results, and 
+    generating publication-ready forest plots. Designed to streamline common 
+    analytical workflows in healthcare data science.
+License: MIT + file LICENSE
+Encoding: UTF-8
+LazyData: true
+RoxygenNote: 7.2.3
+Imports:
+    ggplot2 (>= 3.3.0)
+Suggests:
+    survival,
+    knitr,
+    rmarkdown
+VignetteBuilder: knitr

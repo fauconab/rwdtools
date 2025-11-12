@@ -81,4 +81,4 @@ cat("eGFR missing:", sum(is.na(patients$egfr)), "(", round(sum(is.na(patients$eg
 cat("HbA1C missing:", sum(is.na(patients$hba1c)), "(", round(sum(is.na(patients$hba1c))/n*100, 1), "%)\n")
 
 # Save to CSV
-write.csv(patients, "../inputs/patients_data.csv", row.names = FALSE)
+write.csv(patients, "../../inputs/patients_data.csv", row.names = FALSE)
